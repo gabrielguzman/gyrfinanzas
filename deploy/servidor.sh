@@ -45,7 +45,7 @@ fi
 echo "▸ Bajando imágenes y actualizando"
 docker compose pull --quiet
 docker compose up -d db
-docker compose run --rm --no-deps -T migrate
+docker compose run --rm --no-deps -T migrate < /dev/null
 docker compose up -d --remove-orphans
 
 echo "▸ Esperando que la API esté sana"

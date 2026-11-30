@@ -9,13 +9,19 @@ hacer() {
   work=$(mktemp -d /backups/.temporal-XXXXXX)
   # No dejar volcados en claro si falla el cifrado.
   trap 'rm -rf "$work"' EXIT HUP INT TERM
-  pg_dump --no-owner --format=custom --file="$work/base.dump"
-  tar -czf "$work/comprobantes.tar.gz" -C /uploads .
-  tar -czf "$work/configuracion.tar.gz" -C /config .
+  if ! pg_dump --no-owner --format=custom --file="$work/base.dump" ||
+     ! tar -czf "$work/comprobantes.tar.gz" -C /uploads . ||
+     ! tar -czf "$work/configuracion.tar.gz" -C /config .; then
+    rm -rf "$work"; trap - EXIT HUP INT TERM; return 1
+  fi
   for nombre in base.dump comprobantes.tar.gz configuracion.tar.gz; do
-    age -r "$BACKUP_AGE_RECIPIENT" -o "$work/$nombre.age" "$work/$nombre"
-    test -s "$work/$nombre.age"
-    mv "$work/$nombre.age" "/backups/$f-$nombre.age"
+    if ! age -r "$BACKUP_AGE_RECIPIENT" -o "$work/$nombre.age" "$work/$nombre" ||
+       ! test -s "$work/$nombre.age"; then
+      rm -rf "$work"; trap - EXIT HUP INT TERM; return 1
+    fi
+  done
+  for nombre in base.dump comprobantes.tar.gz configuracion.tar.gz; do
+    mv "$work/$nombre.age" "/backups/$f-$nombre.age" || { rm -rf "$work"; trap - EXIT HUP INT TERM; return 1; }
   done
   rm -rf "$work"
   trap - EXIT HUP INT TERM
