@@ -31,3 +31,5 @@ deploy/backups/*
 
 # Vista local de prueba
 apps/web/.next-simple/
+
+deploy/bin/

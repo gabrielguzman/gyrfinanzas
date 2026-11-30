@@ -5,9 +5,9 @@ name: gyrfinanzas
 
 x-api: &api
   image: ${API_IMAGE:-ghcr.io/gabrielguzman/gyrfinanzas-api:latest}
-  env_file: .env
+  env_file: ${API_ENV_FILE:-.env}
   environment:
-    DATABASE_URL: postgresql+psycopg://gyr:${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD en deploy/.env}@db:5432/gyrfinanzas
+    DATABASE_URL: postgresql+psycopg://${APP_DB_USER:-gyr}:${APP_DB_PASSWORD:-${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD en deploy/.env}}@db:5432/gyrfinanzas
     UPLOAD_DIR: /data/uploads
     COOKIE_SECURE: ${COOKIE_SECURE:-true}
     TZ: ${TZ:-America/Argentina/Catamarca}
@@ -39,6 +39,7 @@ services:
 
   api:
     <<: *api
+    command: ["sh", "-c", "python -m app.seed && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips=\"*\""]
     depends_on:
       db: { condition: service_healthy }
     healthcheck:
@@ -50,6 +51,16 @@ services:
     deploy:
       resources:
         limits: { memory: 384m }
+
+  migrate:
+    image: ${API_IMAGE:-ghcr.io/gabrielguzman/gyrfinanzas-api:latest}
+    profiles: [maintenance]
+    environment:
+      DATABASE_URL: postgresql+psycopg://gyr:${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD}@db:5432/gyrfinanzas
+    command: ["alembic", "upgrade", "head"]
+    networks: [interna]
+    depends_on:
+      db: { condition: service_healthy }
 
   # El bot de Telegram solo corre si en .env ponés COMPOSE_PROFILES=bot (y TELEGRAM_TOKEN).
   bot:
@@ -93,14 +104,18 @@ services:
     image: postgres:16-alpine
     environment:
       PGHOST: db
-      PGUSER: gyr
-      PGPASSWORD: ${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD en deploy/.env}
+      PGUSER: ${BACKUP_DB_USER:-gyr}
+      PGPASSWORD: ${BACKUP_DB_PASSWORD:-${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD en deploy/.env}}
+      BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:?Falta BACKUP_AGE_RECIPIENT}
       PGDATABASE: gyrfinanzas
       BACKUP_HORA: ${BACKUP_HORA:-04}
       BACKUP_DIAS: ${BACKUP_DIAS:-14}
       TZ: ${TZ:-America/Argentina/Catamarca}
     volumes:
       - ./backup.sh:/backup.sh:ro
+      - ./bin/age:/usr/local/bin/age:ro
+      - ./.env:/config/.env:ro
+      - ${API_ENV_FILE:-.env}:/config/.env.api:ro
       - ./backups:/backups
       - uploads:/uploads:ro
     entrypoint: ["sh", "/backup.sh"]

@@ -15,6 +15,8 @@ export async function enviarAcceso(ruta: string, datos: object) {
 }
 
 export function Acceso({ modo }: { modo: "entrar" | "activar" | "recuperar" | "registro" }) {
+  const [desafio,setDesafio]=useState("");
+  const [codigo,setCodigo]=useState("");
   const [usuarios, setUsuarios] = useState<boolean | null>(modo === "entrar" ? null : true);
   const [email, setEmail] = useState("");
   const [nombre, setNombre] = useState("");
@@ -39,7 +41,8 @@ export function Acceso({ modo }: { modo: "entrar" | "activar" | "recuperar" | "r
     setOcupado(true);
     try {
       if (modo === "entrar") {
-        await enviarAcceso("login", { email, password });
+        const r=await enviarAcceso(desafio?"login-2fa":"login", desafio?{desafio,codigo}:{email,password});
+        if(r.requiere_codigo){setDesafio(r.desafio);setPassword("");return;}
         const volver = new URLSearchParams(window.location.search).get("volver");
         window.location.href = volver && volver.startsWith("/") && !volver.startsWith("//") && !volver.startsWith("/\\") ? volver : "/";
       } else if (modo === "activar") {
@@ -63,9 +66,11 @@ export function Acceso({ modo }: { modo: "entrar" | "activar" | "recuperar" | "r
         <p className="mt-2 text-sm text-muted">{modo === "registro" ? "Te enviamos un enlace para verificar tu correo. Después elegís tu nombre y contraseña. Tus finanzas serán privadas." : modo === "activar" ? "Tus cuentas y movimientos serán privados." : modo === "entrar" ? usuarios === false ? "Entrá con tu contraseña." : "Entrá con tu email y contraseña." : "Te ayudamos a volver a tus finanzas."}</p></div>
       {!mensaje && <>
         {modo === "activar" && <label className="text-sm font-semibold">Tu nombre<input required maxLength={100} autoComplete="name" value={nombre} onChange={e => setNombre(e.target.value)} className={input + " mt-2"} /></label>}
-        {((modo === "entrar" && usuarios !== false) || (modo === "recuperar" && !token) || modo === "registro") && <label className="text-sm font-semibold">Email<input required type="email" autoComplete="email" maxLength={254} value={email} onChange={e => setEmail(e.target.value)} className={input + " mt-2"} /></label>}
-        {(modo === "entrar" || nueva) && <label className="text-sm font-semibold">{nueva ? "Nueva contraseña" : "Contraseña"}<input required type="password" minLength={nueva ? 12 : 1} maxLength={200} autoComplete={nueva ? "new-password" : "current-password"} value={password} onChange={e => setPassword(e.target.value)} className={input + " mt-2"} />{nueva && <span className="mt-1 block text-xs text-muted">Usá al menos 12 caracteres. Puede ser una frase.</span>}</label>}
+        {((modo === "entrar" && usuarios !== false && !desafio) || (modo === "recuperar" && !token) || modo === "registro") && <label className="text-sm font-semibold">Email<input required type="email" autoComplete="email" maxLength={254} value={email} onChange={e => setEmail(e.target.value)} className={input + " mt-2"} /></label>}
+        {((modo === "entrar" && !desafio) || nueva) && <label className="text-sm font-semibold">{nueva ? "Nueva contraseña" : "Contraseña"}<input required type="password" minLength={nueva ? 12 : 1} maxLength={200} autoComplete={nueva ? "new-password" : "current-password"} value={password} onChange={e => setPassword(e.target.value)} className={input + " mt-2"} />{nueva && <span className="mt-1 block text-xs text-muted">Usá al menos 12 caracteres. Puede ser una frase.</span>}</label>}
         {nueva && <label className="text-sm font-semibold">Repetí la contraseña<input required type="password" minLength={12} maxLength={200} autoComplete="new-password" value={confirmacion} onChange={e => setConfirmacion(e.target.value)} className={input + " mt-2"} /></label>}
+        {desafio&&<label className="text-sm font-semibold">Código del autenticador o de rescate<input required autoComplete="one-time-code" value={codigo} onChange={e=>setCodigo(e.target.value)} className={input+" mt-2"}/></label>}
+        {desafio&&<button type="button" onClick={()=>{setDesafio("");setCodigo("")}} className="text-sm font-bold">Volver a ingresar contraseña</button>}
         <button type="submit" disabled={ocupado || usuarios === null} className={boton}>{ocupado ? "Un momento…" : modo === "entrar" ? "Entrar" : modo === "activar" ? "Crear mi cuenta" : modo === "registro" ? "Enviar enlace de registro" : token ? "Guardar contraseña" : "Enviar enlace"}</button>
       </>}
       {error && <p className="rounded-xl bg-danger-soft p-3 text-sm font-semibold text-danger" role="alert">{error}</p>}

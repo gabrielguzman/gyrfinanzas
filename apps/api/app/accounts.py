@@ -264,10 +264,21 @@ def login(datos,request,response,db):
         raise HTTPException(401,'Email o contraseña incorrectos')
     _fallos.pop(ip,None);_fallos.pop(email,None)
     db.execute(delete(TokenAcceso).where(TokenAcceso.usuario_id==u.id,TokenAcceso.vence<ahora()))
+    if u.totp_enabled:
+        from app.auth import limitar
+        limitar('2fa-desafio:'+str(u.id), 10, 900)
+        raw=nuevo_token(db,u,'login-2fa',5)
+        db.commit()
+        return {'ok':False,'requiere_codigo':True,'desafio':raw}
+    return iniciar_sesion(db,u,response)
+
+
+def iniciar_sesion(db,u,response):
     raw=nuevo_token(db,u,'sesion',settings.sesion_dias*24*60)
     db.commit()
     response.set_cookie(COOKIE,raw,max_age=settings.sesion_dias*86400,httponly=True,secure=settings.cookie_secure,samesite='lax',path='/')
     return {'ok':True,'usuario':publico(u)}
+
 
 
 # Hash scrypt válido y público, usado únicamente para igualar trabajo en login inválido.

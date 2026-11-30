@@ -18,7 +18,8 @@ class Settings(BaseSettings):
     app_password_hash: str = ""
     secret_key: str = ""          # para firmar la sesión; obligatoria si hay contraseña
     cookie_secure: bool = False   # True detrás de HTTPS
-    sesion_dias: int = 90
+    sesion_dias: int = 7
+    totp_key: str = ""  # clave Fernet independiente; guardar en el entorno privado
     usuarios_habilitados: bool = False
     app_url: str = "http://localhost:3000"
     smtp_host: str = ""

@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { accesoInput, accesoBoton, enviarAcceso } from "@/components/Acceso";
+import { SegundoFactor } from "@/components/SegundoFactor";
 import { Salir } from "@/components/Shell";
 
 type Estado = { modo?: string; correo_configurado?: boolean; usuario?: { nombre: string; email: string; administrador: boolean } };
@@ -35,6 +36,7 @@ export default function CuentaPage() {
   }
   return <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
     <div><h1 className="display text-3xl font-bold">Tu cuenta</h1><p className="mt-2 text-muted">{estado?.usuario?.nombre} {estado?.usuario?.email}</p></div>
+    {estado?.usuario && <SegundoFactor />}
     <section className="rounded-[24px] bg-surface p-6 shadow-soft"><h2 className="text-lg font-bold">Tus finanzas son privadas</h2><p className="mt-2 text-sm text-muted">Cada persona tiene sus propias cuentas, movimientos y comprobantes. Las invitaciones crean cuentas independientes.</p>
       <Link href="/recuperar" className="mt-4 inline-block text-sm font-bold">Restablecer mi contraseña →</Link></section>
     {estado?.modo === "usuarios" && <form onSubmit={cambiar} className="flex flex-col gap-4 rounded-[24px] bg-surface p-6 shadow-soft">
