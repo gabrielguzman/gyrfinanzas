@@ -82,7 +82,14 @@ def estado(db: Session, d: Deuda, hoy: date | None = None) -> Estado:
         cuotas_restantes = d.cuotas_total - cuotas_pagadas
         if cuotas_restantes == 0:
             saldo = CERO
-    vence = _proximo_dia(d.dia_vencimiento, hoy) if saldo > 0 else None
+    # fecha_alta es el inicio del saldo que se cargó, no del préstamo original.
+    # Las cuotas anteriores ya están reflejadas en monto_inicial/cuotas_pagadas.
+    vence = _proximo_dia(d.dia_vencimiento, d.fecha_alta) if saldo > 0 else None
+    if vence and d.tipo == TipoDeuda.prestamo:
+        periodo = vence.year * 12 + vence.month - 1 + pagos
+        anio, mes = divmod(periodo, 12)
+        mes += 1
+        vence = date(anio, mes, min(d.dia_vencimiento, calendar.monthrange(anio, mes)[1]))
     return Estado(saldo, pagado, intereses, pagos, cuotas_pagadas, cuotas_restantes, vence, movs)
 
 

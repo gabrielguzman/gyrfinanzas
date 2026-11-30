@@ -110,6 +110,7 @@ export interface CategoriaTotal {
   cantidad: number;
 }
 export interface Resumen {
+  pagos_deudas: string;
   mes: string;
   dias_mes: number;
   dia_hoy: number | null;

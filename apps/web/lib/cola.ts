@@ -25,6 +25,7 @@ interface Pendiente {
   texto: string;
   medio_pago_id: string | null;
   en: number;
+  fecha?: string;
 }
 
 function leer(): Pendiente[] {
@@ -43,8 +44,8 @@ function escribir(items: Pendiente[]) {
   }
 }
 
-export function encolar(texto: string, medio_pago_id: string | null) {
-  escribir([...leer(), { texto, medio_pago_id, en: Date.now() }]);
+export function encolar(texto: string, medio_pago_id: string | null, fecha?: string) {
+  escribir([...leer(), { texto, medio_pago_id, fecha, en: Date.now() }]);
 }
 
 export function cantidadEnCola(): number {
@@ -64,7 +65,7 @@ export async function vaciarCola(): Promise<number> {
   for (const it of items) {
     try {
       const mov = await api.post<{ id: string }>("/captura", { texto: it.texto });
-      if (it.medio_pago_id) await api.patch(`/movimientos/${mov.id}`, { medio_pago_id: it.medio_pago_id });
+      if (it.medio_pago_id || it.fecha) await api.patch(`/movimientos/${mov.id}`, { ...(it.medio_pago_id ? { medio_pago_id: it.medio_pago_id } : {}), ...(it.fecha ? { fecha: it.fecha } : {}) });
       enviados++;
     } catch (e) {
       restantes.push(it); // nunca perder cargas si la sesión venció o la red falla

@@ -92,3 +92,54 @@ def test_mismo_nombre_con_y_sin_tilde(client, base):
         client.post(f"/movimientos/{m['id']}/confirmar")
     deudas = client.get("/deudas").json()
     assert len(deudas) == 1 and deudas[0]["nombre"] == "Martín" and Decimal(deudas[0]["saldo"]) == Decimal("15000.00")
+
+
+def test_cuota_vencida_no_avanza_sin_pago_y_borrado_la_reabre(client, base):
+    d = client.post('/deudas', json={
+        'tipo': 'prestamo', 'nombre': 'Cuotas pendientes', 'monto_inicial': '100',
+        'cuota': '50', 'cuotas_total': 2, 'dia_vencimiento': 15, 'fecha_alta': '2026-01-10',
+    }).json()
+    assert d['proximo_vencimiento'] == '2026-01-15'
+    r = client.post(f"/deudas/{d['id']}/movimientos", json={
+        'accion': 'pago', 'monto': '50', 'medio_pago_id': _medio(base, 'mp'),
+    })
+    assert r.status_code == 201
+    pagada = r.json()
+    assert pagada['proximo_vencimiento'] == '2026-02-15'
+    assert Decimal(pagada['saldo']) == 50
+    assert pagada['cuotas_restantes'] == 1
+    mov = pagada['movimientos'][0]
+    assert client.delete(f"/movimientos/{mov['id']}").status_code == 204
+    reabierta = client.get(f"/deudas/{d['id']}").json()
+    assert reabierta['proximo_vencimiento'] == '2026-01-15'
+    assert Decimal(reabierta['saldo']) == 100
+
+
+def test_vencimiento_cierra_febrero_y_respeta_cuotas_anteriores(client, base):
+    d = client.post('/deudas', json={
+        'tipo': 'prestamo', 'nombre': 'Fin de mes', 'monto_inicial': '100',
+        'cuota': '50', 'cuotas_total': 6, 'cuotas_pagadas': 4,
+        'dia_vencimiento': 31, 'fecha_alta': '2026-01-31',
+    }).json()
+    assert d['proximo_vencimiento'] == '2026-01-31'
+    r = client.post(f"/deudas/{d['id']}/movimientos", json={
+        'accion': 'pago', 'monto': '50', 'medio_pago_id': _medio(base, 'mp'),
+    }).json()
+    assert r['proximo_vencimiento'] == '2026-02-28'
+    assert r['cuotas_pagadas'] == 5
+
+
+def test_cierre_pago_deuda_y_tarjeta_sin_duplicar_gasto(client, base):
+    from datetime import date
+    d = client.post('/deudas', json={'tipo': 'debo', 'nombre': 'Préstamo', 'monto_inicial': '10000'}).json()
+    client.post(f"/deudas/{d['id']}/movimientos", json={
+        'accion': 'pago', 'monto': '1200', 'medio_pago_id': _medio(base, 'mp'),
+    }).raise_for_status()
+    client.post('/movimientos', json={
+        'tipo': 'transferencia', 'fecha': date.today().isoformat(), 'monto': '3000',
+        'cuenta_id': base['galicia']['id'], 'cuenta_destino_id': base['visa']['id'],
+    }).raise_for_status()
+    cierre = client.get('/resumen').json()
+    assert Decimal(cierre['pagos_deudas']) == 4200
+    assert Decimal(cierre['gastos']) == 1200
+    assert Decimal(client.get('/resumen?mes=2000-01').json()['pagos_deudas']) == 0

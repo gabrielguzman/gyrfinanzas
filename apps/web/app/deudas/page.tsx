@@ -4,11 +4,12 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import useSWR from "swr";
 import { Plus } from "lucide-react";
+import { TransferenciaSheet } from "@/components/CuentaForms";
 import { DeudaSheet, NuevaDeudaSheet, iconoDeuda } from "@/components/Deudas";
 import { SaldoDeudasChart } from "@/components/Graficos";
 import { Boton, Chip, Esqueleto, IconoCat, Lista, Mensaje, Seccion, Titulo, Vacio, cx, inputCls } from "@/components/ui";
 import { api, type Deuda, type Plan as PlanCuotas, type Simulacion, type Tarjeta } from "@/lib/api";
-import { fechaCorta, MESES, monto, nombrePeriodo } from "@/lib/format";
+import { hoyISO, fechaCorta, MESES, monto, nombrePeriodo } from "@/lib/format";
 import { useContador } from "@/lib/hooks";
 
 const EXTRAS = [0, 20000, 50000, 100000];
@@ -356,7 +357,7 @@ function GrupoTarjeta({ t }: { t: Tarjeta }) {
   );
 }
 
-interface Pago { fecha: string; que: string; monto: number; href: string }
+interface Pago { fecha: string; que: string; monto: number; href: string; deudaId?: string; tarjetaId?: string }
 
 /** Lo que vence en los próximos ~35 días: resúmenes de tarjeta y cuotas de préstamos. */
 function proximosPagos(tarjetas: Tarjeta[], deudas: Deuda[]): Pago[] {
@@ -374,11 +375,11 @@ function proximosPagos(tarjetas: Tarjeta[], deudas: Deuda[]): Pago[] {
     // El resumen abierto: lo que no son cuotas futuras (puede incluir uno ya cerrado sin pagar)
     const total = Math.max(0, Number(t.deuda) - futuras);
     const v = vencimiento(t, t.proximo_periodo);
-    if (total > 0) out.push({ fecha: fechaDe(v), que: `Resumen ${t.nombre}`, monto: total, href: `/tarjetas/${t.cuenta_id}` });
+    if (total > 0) out.push({ fecha: fechaDe(v), que: `Resumen ${t.nombre}`, monto: total, href: `/tarjetas/${t.cuenta_id}`, tarjetaId: t.cuenta_id });
   }
   for (const d of deudas) {
     if (d.tipo === "prestamo" && d.proximo_vencimiento && d.cuota_sugerida && new Date(d.proximo_vencimiento + "T12:00:00") <= limite)
-      out.push({ fecha: d.proximo_vencimiento, que: `Cuota ${d.nombre}`, monto: Number(d.cuota_sugerida), href: "/deudas" });
+      out.push({ fecha: d.proximo_vencimiento, que: `Cuota ${d.nombre}`, monto: Number(d.cuota_sugerida), href: "/deudas", deudaId: d.id });
   }
   return out.sort((a, b) => a.fecha.localeCompare(b.fecha));
 }
@@ -426,6 +427,12 @@ export default function DeudasPage() {
   const { data: deudas } = useSWR<Deuda[]>("/deudas");
   const { data: tarjetas } = useSWR<Tarjeta[]>("/tarjetas");
   const [nueva, setNueva] = useState(false);
+  const [pagoInicial, setPagoInicial] = useState(false);
+  const [pagarTarjeta, setPagarTarjeta] = useState<string | null>(null);
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("pagar");
+    if (id) { setPagoInicial(true); setAbierta(id); }
+  }, []);
   const [abierta, setAbierta] = useState<string | null>(null);
 
   if (!deudas || !tarjetas) return <Esqueleto className="h-96 rounded-[28px]" />;
@@ -471,14 +478,15 @@ export default function DeudasPage() {
                 <Seccion titulo="Lo que viene">
                   <Lista>
                     {pagos.map((p) => (
-                      <Link key={p.que + p.fecha} href={p.href} className="press flex items-center gap-3 px-4 py-3.5 hover:bg-surface-2">
+                      <div key={p.que + p.fecha} className="grid grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-3.5">
                         <span className="flex w-12 shrink-0 flex-col items-center rounded-xl bg-surface-2 py-1.5 leading-none">
                           <span className="text-lg font-extrabold">{Number(p.fecha.slice(8, 10))}</span>
                           <span className="text-[11px] font-bold text-muted uppercase">{MESES[Number(p.fecha.slice(5, 7)) - 1].slice(0, 3)}</span>
                         </span>
-                        <span className="min-w-0 flex-1 truncate font-bold">{p.que}</span>
-                        <span className="num shrink-0 font-extrabold">{pesos(p.monto)}</span>
-                      </Link>
+                        <span className="min-w-0 flex-1 text-sm font-bold">{p.que}<span className={cx("mt-1 block text-xs", p.fecha < hoyISO() ? "text-warn" : "text-muted")}>{p.fecha < hoyISO() ? "Vencida · sigue pendiente" : "Pendiente"}</span></span>
+                        <span className="num text-sm font-extrabold">{pesos(p.monto)}</span>
+                        <button aria-label={`Registrar pago ${p.que}`} onClick={() => { if (p.deudaId) { setPagoInicial(true); setAbierta(p.deudaId); } else if (p.tarjetaId) setPagarTarjeta(p.tarjetaId); }} className="press col-span-2 col-start-2 min-h-11 justify-self-start rounded-xl bg-accent-soft px-3 text-sm font-bold text-accent">Registrar pago</button>
+                      </div>
                     ))}
                   </Lista>
                   <p className="text-xs text-faint">El resumen incluye las cuotas de ese mes y las compras en un pago.</p>
@@ -495,17 +503,17 @@ export default function DeudasPage() {
               )}
               {prestamos.length > 0 && (
                 <Seccion titulo="Préstamos">
-                  <Lista>{prestamos.map((d) => <FilaDeuda key={d.id} d={d} onAbrir={() => setAbierta(d.id)} />)}</Lista>
+                  <Lista>{prestamos.map((d) => <FilaDeuda key={d.id} d={d} onAbrir={() => { setPagoInicial(false); setAbierta(d.id); }} />)}</Lista>
                 </Seccion>
               )}
               {aPersonas.length > 0 && (
                 <Seccion titulo="Le debés a">
-                  <Lista>{aPersonas.map((d) => <FilaDeuda key={d.id} d={d} onAbrir={() => setAbierta(d.id)} />)}</Lista>
+                  <Lista>{aPersonas.map((d) => <FilaDeuda key={d.id} d={d} onAbrir={() => { setPagoInicial(false); setAbierta(d.id); }} />)}</Lista>
                 </Seccion>
               )}
               {meDeben.length > 0 && (
                 <Seccion titulo="Te deben">
-                  <Lista>{meDeben.map((d) => <FilaDeuda key={d.id} d={d} onAbrir={() => setAbierta(d.id)} />)}</Lista>
+                  <Lista>{meDeben.map((d) => <FilaDeuda key={d.id} d={d} onAbrir={() => { setPagoInicial(false); setAbierta(d.id); }} />)}</Lista>
                 </Seccion>
               )}
             </div>
@@ -518,7 +526,8 @@ export default function DeudasPage() {
       )}
 
       <NuevaDeudaSheet abierto={nueva} onCerrar={() => setNueva(false)} />
-      <DeudaSheet id={abierta} onCerrar={() => setAbierta(null)} />
+      <DeudaSheet id={abierta} iniciarPago={pagoInicial} onCerrar={() => setAbierta(null)} />
+      <TransferenciaSheet key={pagarTarjeta ?? "cerrada"} abierto={!!pagarTarjeta} destinoInicial={pagarTarjeta ?? undefined} onCerrar={() => setPagarTarjeta(null)} />
     </div>
   );
 }

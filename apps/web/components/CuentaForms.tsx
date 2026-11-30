@@ -41,7 +41,6 @@ export function FilaCuenta({ c }: { c: Cuenta }) {
         <span className="text-[15px] font-bold">{c.nombre}</span>
         <span className="text-xs text-muted">{TIPO_CUENTA[c.tipo]}</span>
       </span>
-      <span className="num text-sm font-bold text-muted">{monto(c.saldo, c.moneda)}</span>
     </>
   );
 }
@@ -54,7 +53,7 @@ function medioSugerido(nombre: string, tipo: TipoCuenta): { nombre: string; tipo
     case "billetera":
       return { nombre, tipo: "qr", alias: primera === "mercado" ? "mp,mercadopago,mercado pago" : primera };
     case "efectivo":
-      return { nombre: "Efectivo", tipo: "efectivo", alias: "efectivo,cash" };
+      return { nombre, tipo: "efectivo", alias: "efectivo,cash" };
     case "tarjeta_credito":
       return { nombre, tipo: "credito", alias: primera };
   }
@@ -84,7 +83,7 @@ export function NuevaCuentaSheet({ abierto, onCerrar }: { abierto: boolean; onCe
         dia_vencimiento: esTarjeta && venc ? Number(venc) : null,
       });
       if (conMedio) await api.post("/medios-pago", { ...medioSugerido(nombre, tipo), cuenta_id: cuenta.id });
-    }, "Cuenta creada");
+    }, "Forma de pago creada");
     if (ok) {
       setNombre(""); setSaldo(""); setCierre(""); setVenc("");
       onCerrar();
@@ -92,7 +91,7 @@ export function NuevaCuentaSheet({ abierto, onCerrar }: { abierto: boolean; onCe
   }
 
   return (
-    <Sheet abierto={abierto} onCerrar={onCerrar} titulo="Nueva cuenta">
+    <Sheet abierto={abierto} onCerrar={onCerrar} titulo="Agregar forma de pago">
       <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Tipo de cuenta">
         {(Object.keys(TIPO_CUENTA) as TipoCuenta[]).map((t) => (
           <button
@@ -115,9 +114,9 @@ export function NuevaCuentaSheet({ abierto, onCerrar }: { abierto: boolean; onCe
           <Chip key={m} activo={moneda === m} onClick={() => setMoneda(m)}>{m === "ARS" ? "Pesos" : "Dólares"}</Chip>
         ))}
       </div>
-      <Campo label={esTarjeta ? "Lo que ya debés en esta tarjeta" : "Cuánto tenés hoy"}>
+      {esTarjeta && <Campo label="Lo que ya debés en esta tarjeta (opcional)">
         <input className={inputCls + " num"} inputMode="decimal" value={saldo} onChange={(e) => setSaldo(e.target.value)} placeholder="0" />
-      </Campo>
+      </Campo>}
       {esTarjeta && (
         <div className="grid grid-cols-2 gap-3">
           <Campo label="Día de cierre"><input className={inputCls} inputMode="numeric" value={cierre} onChange={(e) => setCierre(e.target.value)} placeholder="26" /></Campo>
@@ -134,7 +133,7 @@ export function NuevaCuentaSheet({ abierto, onCerrar }: { abierto: boolean; onCe
         </span>
       </label>
       {error && <Mensaje>{error}</Mensaje>}
-      <Boton variante="acento" disabled={!nombre.trim() || ocupado} onClick={guardar} className="min-h-13">Crear cuenta</Boton>
+      <Boton variante="acento" disabled={!nombre.trim() || ocupado} onClick={guardar} className="min-h-13">Agregar forma de pago</Boton>
     </Sheet>
   );
 }
@@ -262,7 +261,7 @@ export function EditarCuentaSheet({ cuenta, onCerrar }: { cuenta: Cuenta | null;
     if (!cuenta) return;
     const datos: Record<string, unknown> = {};
     if (nombre.trim() && nombre.trim() !== cuenta.nombre) datos.nombre = nombre.trim();
-    if (cambiaSaldo) datos.saldo_actual = String(esTarjeta ? -Math.abs(nuevo) : nuevo);
+    if (esTarjeta && cambiaSaldo) datos.saldo_actual = String(esTarjeta ? -Math.abs(nuevo) : nuevo);
     if (esTarjeta) {
       datos.dia_cierre = cierre ? Number(cierre) : null;
       datos.dia_vencimiento = vence ? Number(vence) : null;
@@ -277,14 +276,14 @@ export function EditarCuentaSheet({ cuenta, onCerrar }: { cuenta: Cuenta | null;
           <Campo label="Nombre">
             <input className={inputCls} value={nombre} onChange={(e) => setNombre(e.target.value)} />
           </Campo>
-          <Campo
+          {esTarjeta && <Campo
             label={esTarjeta ? "¿Cuánto debés hoy en esta tarjeta?" : "¿Cuánto tenés hoy en esta cuenta?"}
             ayuda={cambiaSaldo
               ? `Corrijo el saldo ${diferencia > 0 ? "sumando" : "restando"} ${monto(Math.abs(diferencia), cuenta.moneda)}, sin crear movimientos: tus gastos e ingresos quedan como están.`
               : "Si no coincide con lo que ves en el banco o la app, poné el número real y lo corrijo."}
           >
             <input className={`${inputCls} num`} inputMode="decimal" value={valor} onChange={(e) => setValor(e.target.value.replace(/[^\d.,-]/g, ""))} />
-          </Campo>
+          </Campo>}
           {esTarjeta && (
             <div className="grid grid-cols-2 gap-3">
               <Campo label="Día de cierre">

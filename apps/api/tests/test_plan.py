@@ -74,7 +74,7 @@ def test_ajustes_y_calendario_en_rojo(client, base):
     assert p["dia_cobro"] == 5 and p["cobro_detectado"] is False
     client.post("/deudas", json={
         "tipo": "prestamo", "nombre": "Préstamo", "monto_inicial": "2000000", "cuota": "700000",
-        "cuotas_total": 12, "dia_vencimiento": 20, "tna": "0"})
+        "cuotas_total": 12, "dia_vencimiento": 20, "tna": "0", "fecha_alta": HOY.isoformat()})
     c = client.get("/plan/calendario", params={"hoy": HOY.isoformat()}).json()
     # Galicia 100k + MP 20k: la cuota de 700k del 20 lo deja en negativo
     assert c["saldo_hoy"] == "120000"

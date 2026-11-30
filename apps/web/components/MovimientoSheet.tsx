@@ -10,7 +10,7 @@ import { vibrar } from "@/lib/hooks";
 import { AdjuntarBoton } from "./AdjuntarBoton";
 import { EscudoGarantia, cuandoVence } from "./Garantias";
 import { EtiquetasEditor } from "./EtiquetasEditor";
-import { FueraDeSaldo, anteriorALaCuenta, useCuentaDe } from "./FueraDeSaldo";
+import { useCuentaDe } from "./FueraDeSaldo";
 import { CategoriaPicker, FechaChips, MedioChips, CuentaChips, TipoToggle } from "./Selectores";
 import { Sheet } from "./Sheet";
 import { useApp } from "./Shell";
@@ -207,11 +207,6 @@ export function MovimientoSheet({ id, onCerrar }: { id: string | null; onCerrar:
                 ))}
               </div>
             </div>
-          )}
-
-          {!esTransfer && !mov.deuda_id && (
-            <FueraDeSaldo activo={fuera} onCambio={setFuera} cuenta={cuentaMov} ingreso={ingreso}
-              sugerido={!fuera && anteriorALaCuenta(fecha, cuentaMov)} />
           )}
 
           {!esTransfer && (

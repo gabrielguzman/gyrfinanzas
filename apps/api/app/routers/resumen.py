@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.db import get_db
-from app.models import Categoria, Deuda, EstadoMovimiento, Moneda, Movimiento, PlanCuotas, TipoDeuda, TipoMovimiento
+from app.models import Cuenta, TipoCuenta, Categoria, Deuda, EstadoMovimiento, Moneda, Movimiento, PlanCuotas, TipoDeuda, TipoMovimiento
 from app.services.tarjetas import cuota_en, periodo
 from app.schemas import CategoriaTotal, PuntoDiario, ResumenMes
 
@@ -90,6 +90,10 @@ def resumen(mes: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}$"), db:
     cuenta = lambda x: not x.deuda_id or (x.tipo == TipoMovimiento.gasto and x.deuda_id not in me_deben)
     # Una compra en cuotas no es gasto del mes por el total: cuenta su cuota en cada mes.
     en_cuotas = lambda x: bool(x.cuotas and x.cuotas > 1)  # noqa: E731
+    tarjetas = set(db.scalars(select(Cuenta.id).where(Cuenta.tipo == TipoCuenta.tarjeta_credito)))
+    pagos_deudas = sum((x.monto for x in del_mes if
+        (x.tipo == TipoMovimiento.gasto and x.deuda_id and x.deuda_id not in me_deben)
+        or (x.tipo == TipoMovimiento.transferencia and x.cuenta_destino_id in tarjetas)), CERO)
     del_mes = [x for x in del_mes if cuenta(x)]
     del_anterior = [Gasto(x.fecha, x.monto, x.categoria) for x in del_anterior if cuenta(x) and not en_cuotas(x)]
     del_anterior += _cuotas_del_mes(db, anio_ant, mes_ant)
@@ -116,7 +120,7 @@ def resumen(mes: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}$"), db:
 
     anterior_a_la_fecha = sum((x.monto for x in del_anterior if x.fecha.day <= min(corte, dias_ant)), CERO)
     return ResumenMes(
-        mes=f"{anio:04d}-{m:02d}", dias_mes=dias, dia_hoy=dia_hoy,
+        mes=f"{anio:04d}-{m:02d}", dias_mes=dias, dia_hoy=dia_hoy, pagos_deudas=pagos_deudas,
         gastos=sum((x.monto for x in gastos), CERO), ingresos=ingresos,
         gastos_anterior_a_la_fecha=anterior_a_la_fecha,
         gastos_anterior_total=sum((x.monto for x in del_anterior), CERO),

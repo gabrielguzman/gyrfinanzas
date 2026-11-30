@@ -28,3 +28,6 @@ deploy/.env.*
 deploy/access-password.txt
 deploy/backups/*
 !deploy/backups/.gitkeep
+
+# Vista local de prueba
+apps/web/.next-simple/

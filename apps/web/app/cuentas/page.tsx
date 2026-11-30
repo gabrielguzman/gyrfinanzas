@@ -3,31 +3,16 @@
 import Link from "next/link";
 import { useState } from "react";
 import useSWR from "swr";
-import { ArrowLeftRight, Gauge, Pencil, Plus, Goal, Landmark, Repeat, Settings } from "lucide-react";
+import { Gauge, Pencil, Plus, Goal, Landmark, Repeat, Settings } from "lucide-react";
 import { COLOR_CUENTA, EditarCuentaSheet, NuevaCuentaSheet, NuevoMedioSheet, TransferenciaSheet } from "@/components/CuentaForms";
-import { useContador } from "@/lib/hooks";
 import { Salir } from "@/components/Shell";
 import { Boton, Esqueleto, IconoCat, Lista, Seccion, Titulo, Vacio } from "@/components/ui";
-import type { Cuenta, Inicio, MedioPago } from "@/lib/api";
+import type { Cuenta, MedioPago } from "@/lib/api";
 import { monto, TIPO_CUENTA, TIPO_MEDIO } from "@/lib/format";
-
-function Total({ t }: { t: Inicio["totales"][number] }) {
-  const v = useContador(Number(t.disponible));
-  return (
-    <div className="flex flex-col gap-1">
-      <span className="text-sm font-semibold text-muted">Disponible en {t.moneda === "ARS" ? "pesos" : "dólares"}</span>
-      <span className="display num text-[44px] leading-none font-bold">{monto(Math.round(v), t.moneda)}</span>
-      <span className="text-[13px] text-muted">
-        {monto(t.en_cuentas, t.moneda)} en cuentas menos {monto(t.deuda_tarjetas, t.moneda)} de tarjetas
-      </span>
-    </div>
-  );
-}
 
 export default function CuentasPage() {
   const { data: cuentas } = useSWR<Cuenta[]>("/cuentas");
   const { data: medios } = useSWR<MedioPago[]>("/medios-pago");
-  const { data: inicio } = useSWR<Inicio>("/inicio");
   const [nuevaCuenta, setNuevaCuenta] = useState(false);
   const [nuevoMedio, setNuevoMedio] = useState(false);
   const [transfer, setTransfer] = useState<{ abierto: boolean; destino?: string }>({ abierto: false });
@@ -39,11 +24,11 @@ export default function CuentasPage() {
 
   return (
     <div className="flex flex-col gap-7">
-      <Titulo extra={<Boton variante="linea" onClick={() => setNuevaCuenta(true)}><Plus size={18} /> Nueva cuenta</Boton>}>Cuentas</Titulo>
+      <Titulo extra={<Boton variante="linea" onClick={() => setNuevaCuenta(true)}><Plus size={18} /> Agregar</Boton>}>Formas de pago</Titulo>
       <div className="grid grid-cols-2 gap-3 lg:hidden">
-        <Link href="/patrimonio" className="press flex items-center gap-3 rounded-[20px] bg-surface p-3.5 shadow-soft">
+        <Link href="/deudas" className="press flex items-center gap-3 rounded-[20px] bg-surface p-3.5 shadow-soft">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] bg-accent-soft text-accent"><Landmark size={19} /></span>
-          <span className="flex min-w-0 flex-col"><span className="text-sm font-bold">Patrimonio</span><span className="truncate text-xs text-muted">Todo lo que tenés</span></span>
+          <span className="flex min-w-0 flex-col"><span className="text-sm font-bold">Deudas y cuotas</span><span className="truncate text-xs text-muted">Lo que queda por pagar</span></span>
         </Link>
         <Link href="/metas" className="press flex items-center gap-3 rounded-[20px] bg-surface p-3.5 shadow-soft">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] bg-ok-soft text-ok"><Goal size={19} /></span>
@@ -63,22 +48,18 @@ export default function CuentasPage() {
         </Link>
       </div>
 
-      {inicio ? (
-        <div className="flex flex-col gap-6 sm:flex-row sm:gap-12">{inicio.totales.map((t) => <Total key={t.moneda} t={t} />)}</div>
-      ) : (
-        <Esqueleto className="h-24" />
-      )}
+      <p className="text-sm text-muted">Elegí cómo pagaste cada gasto. No necesitás cargar ni mantener saldos bancarios.</p>
 
       {cuentas?.length === 0 && (
-        <Vacio titulo="Todavía no hay cuentas" accion={<Boton variante="acento" onClick={() => setNuevaCuenta(true)}><Plus size={18} /> Crear la primera</Boton>}>
-          Creá el banco donde cobrás, Mercado Pago, el efectivo y cada tarjeta de crédito.
+        <Vacio titulo="Agregá tu primera forma de pago" accion={<Boton variante="acento" onClick={() => setNuevaCuenta(true)}><Plus size={18} /> Crear la primera</Boton>}>
+          Podés usar efectivo, débito, Mercado Pago o una tarjeta. Sin saldo inicial.
         </Vacio>
       )}
 
       <div className="grid gap-7 lg:grid-cols-2 lg:items-start">
         <div className="flex flex-col gap-7">
           {plata.length > 0 && (
-            <Seccion titulo="Dónde está tu plata">
+            <Seccion titulo="Tus formas de pago">
               <Lista>
                 {plata.map((c) => (
                   <button key={c.id} onClick={() => setEditar(c)} className="press flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left hover:bg-surface-2">
@@ -87,7 +68,6 @@ export default function CuentasPage() {
                       <span className="text-[15px] font-bold">{c.nombre}</span>
                       <span className="text-xs text-muted">{TIPO_CUENTA[c.tipo]}{c.moneda === "USD" ? " en dólares" : ""}</span>
                     </div>
-                    <span className="num font-extrabold">{monto(c.saldo, c.moneda)}</span>
                     <Pencil size={14} className="shrink-0 text-faint" />
                   </button>
                 ))}
@@ -135,11 +115,7 @@ export default function CuentasPage() {
             </Seccion>
           )}
 
-          {cuentas && cuentas.length > 0 && (
-            <Boton variante="linea" onClick={() => setTransfer({ abierto: true })} className="w-fit">
-              <ArrowLeftRight size={18} /> Mover plata entre cuentas
-            </Boton>
-          )}
+
         </div>
 
         {cuentas && cuentas.length > 0 && (
@@ -147,7 +123,7 @@ export default function CuentasPage() {
             titulo="Medios de pago"
             extra={<button onClick={() => setNuevoMedio(true)} className="press text-sm font-bold text-accent">Agregar</button>}
           >
-            <p className="-mt-1 text-sm text-muted">Son las formas de pagar que reconozco cuando escribís. Cada una descuenta de una cuenta.</p>
+            <p className="-mt-1 text-sm text-muted">Son las formas de pagar que reconozco cuando escribís. Sirven para identificar cómo pagaste.</p>
             <Lista>
               {medios?.map((m) => (
                 <div key={m.id} className="flex flex-col gap-1 px-4 py-3">
@@ -156,7 +132,7 @@ export default function CuentasPage() {
                     <span className="text-xs font-semibold text-faint">{TIPO_MEDIO[m.tipo]}</span>
                   </div>
                   <span className="text-[13px] text-muted">
-                    Descuenta de {nombreCuenta(m.cuenta_id)}
+                    Vinculado a {nombreCuenta(m.cuenta_id)}
                     {m.alias && <>. Lo reconozco por {m.alias.split(",").filter(Boolean).map((a) => `«${a.trim()}»`).join(", ")}</>}
                   </span>
                 </div>

@@ -21,7 +21,7 @@ export function iconoDeuda(d: Pick<Deuda, "tipo">): [string, string] {
 const num = (s: string) => s.replace(/\./g, "").replace(",", ".");
 
 /** Detalle de una deuda: estado, registrar pago/cobro e historial. */
-export function DeudaSheet({ id, onCerrar }: { id: string | null; onCerrar: () => void }) {
+export function DeudaSheet({ id, onCerrar, iniciarPago = false }: { id: string | null; onCerrar: () => void; iniciarPago?: boolean }) {
   const { aviso, refrescar } = useApp();
   const { data: d, mutate } = useSWR<DeudaDetalle>(id ? `/deudas/${id}` : null);
   const [modo, setModo] = useState<"pago" | "aumento" | null>(null);
@@ -35,6 +35,13 @@ export function DeudaSheet({ id, onCerrar }: { id: string | null; onCerrar: () =
     setModo(null);
     setError(null);
   }, [id]);
+
+  useEffect(() => {
+    if (iniciarPago && d && !d.cerrada) {
+      setModo("pago"); setError(null); setFecha(hoyISO()); setMedio(null);
+      setValor(String(Number(d.cuota_sugerida ?? d.saldo)));
+    }
+  }, [id, d?.id, iniciarPago]);
 
   if (!id) return null;
   const cobra = d?.tipo === "me_deben";

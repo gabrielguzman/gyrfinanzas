@@ -264,6 +264,7 @@ class PuntoDiario(BaseModel):
 
 
 class ResumenMes(BaseModel):
+    pagos_deudas: Decimal = Decimal("0")
     mes: str
     dias_mes: int
     dia_hoy: int | None  # None si el mes no es el actual

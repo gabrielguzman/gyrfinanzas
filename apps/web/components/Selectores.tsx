@@ -2,17 +2,19 @@
 
 import { useRef, useState } from "react";
 import useSWR from "swr";
-import { CalendarDays, Plus } from "lucide-react";
+import { CalendarDays, Plus, Star } from "lucide-react";
 import { CategoriaSheet } from "./CategoriaSheet";
 import type { Categoria, Cuenta, MedioPago, Moneda } from "@/lib/api";
 import { hoyISO, sumarDias } from "@/lib/format";
 import { Chip, IconoCat, cx } from "./ui";
+import { useMediosPreferidos } from "@/lib/medios-preferidos";
 
 export function MedioChips({ valor, onCambio, soloCredito }: { valor: string | null; onCambio: (id: string) => void; soloCredito?: boolean }) {
   const { data: todos } = useSWR<MedioPago[]>("/medios-pago");
+  const { favoritos, alternar } = useMediosPreferidos();
   if (!todos) return <div className="esqueleto h-10 w-full" />;
   // En cuotas solo tiene sentido una tarjeta de crédito
-  const medios = soloCredito ? todos.filter((m) => m.tipo === "credito" && !m.archivado) : todos;
+  const medios = todos.filter(m => !m.archivado && (!soloCredito || m.tipo === "credito")).sort((a, b) => Number(favoritos.includes(b.id)) - Number(favoritos.includes(a.id)));
   if (!todos.length) return <p className="text-sm text-muted">Primero creá tus cuentas y medios de pago en Cuentas.</p>;
   if (!medios.length)
     return (
@@ -22,12 +24,18 @@ export function MedioChips({ valor, onCambio, soloCredito }: { valor: string | n
       </p>
     );
   return (
-    <div className="flex flex-wrap gap-1.5">
-      {medios.map((m) => (
-        <Chip key={m.id} activo={valor === m.id} onClick={() => onCambio(m.id)}>
-          {m.nombre}
-        </Chip>
-      ))}
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap gap-2">
+        {medios.map(m => (
+          <div key={m.id} className="flex items-center gap-0.5 rounded-full border border-line-strong pr-1">
+            <Chip activo={valor === m.id} onClick={() => onCambio(m.id)}>{m.nombre}</Chip>
+            <button type="button" aria-label={`${favoritos.includes(m.id) ? "Quitar" : "Marcar"} favorito ${m.nombre}`} aria-pressed={favoritos.includes(m.id)} onClick={() => alternar(m.id)} className="press flex h-10 w-9 items-center justify-center rounded-full text-accent">
+              <Star size={15} fill={favoritos.includes(m.id) ? "currentColor" : "none"} />
+            </button>
+          </div>
+        ))}
+      </div>
+      <p className="text-xs text-faint">La estrella deja tus favoritos primero. Se guardan en este dispositivo.</p>
     </div>
   );
 }

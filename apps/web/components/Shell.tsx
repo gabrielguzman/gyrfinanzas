@@ -47,25 +47,24 @@ const GRUPOS: { titulo: string | null; items: ItemNav[] }[] = [
     items: [
       { href: "/", label: "Inicio", Icon: Home },
       { href: "/movimientos", label: "Movimientos", Icon: List },
-      { href: "/plan", label: "Hasta el cobro", Icon: Target },
-      { href: "/comprar", label: "¿Me lo compro?", Icon: ShoppingBag },
     ],
   },
   {
-    titulo: "Tu plata",
+    titulo: "Tu registro",
     items: [
-      { href: "/cuentas", label: "Cuentas", Icon: Wallet },
+      { href: "/cuentas", label: "Formas de pago", Icon: Wallet },
       { href: "/deudas", label: "Deudas", Icon: HandCoins },
       { href: "/fijos", label: "Gastos fijos", Icon: Repeat },
       { href: "/topes", label: "Topes", Icon: Gauge },
       { href: "/metas", label: "Metas", Icon: Goal },
-      { href: "/patrimonio", label: "Patrimonio", Icon: Landmark },
+
     ],
   },
   {
     titulo: "Para revisar",
     items: [
       { href: "/semana", label: "Tu semana", Icon: CalendarRange },
+      { href: "/cierre", label: "Cierre mensual", Icon: CalendarRange },
       { href: "/etiquetas", label: "Etiquetas", Icon: Hash },
       { href: "/categorias", label: "Categorías", Icon: Shapes },
       { href: "/comprobantes", label: "Comprobantes", Icon: FileText },
@@ -81,7 +80,7 @@ const NAV: ItemNav[] = [
 // En el celu entran cuatro: Comprobantes y Garantías se abren desde Movimientos, Tu semana desde Inicio.
 // El plan se abre desde la tarjeta «Hoy podés gastar» de Inicio.
 // Metas y Patrimonio, desde Cuentas e Inicio.
-const NAV_CELU = NAV.filter((n) => !["/comprobantes", "/semana", "/garantias", "/plan", "/metas", "/patrimonio", "/comprar", "/cuenta", "/fijos", "/ajustes", "/etiquetas", "/categorias", "/topes"].includes(n.href));
+const NAV_CELU = NAV.filter((n) => !["/comprobantes", "/semana", "/cierre", "/garantias", "/plan", "/metas", "/patrimonio", "/comprar", "/cuenta", "/fijos", "/ajustes", "/etiquetas", "/categorias", "/topes"].includes(n.href));
 
 function activa(pathname: string, href: string) {
   if (href === "/") return pathname === "/";

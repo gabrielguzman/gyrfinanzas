@@ -3,14 +3,15 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import useSWR from "swr";
 import { Camera, FileCheck2, Pencil } from "lucide-react";
-import { api, ApiError, type Categoria, type Cuenta, type Tope, type Frecuente, type Interpretacion, type Movimiento, type Presupuesto } from "@/lib/api";
+import { api, ApiError, type MedioPago, type Categoria, type Cuenta, type Tope, type Frecuente, type Interpretacion, type Movimiento } from "@/lib/api";
+import { useMediosPreferidos } from "@/lib/medios-preferidos";
 import { encolar } from "@/lib/cola";
 import { hoyISO, monto } from "@/lib/format";
 import { vibrar } from "@/lib/hooks";
 import { CategoriaPicker, FechaChips, MedioChips, CuentaChips, TipoToggle } from "./Selectores";
 import { Sheet } from "./Sheet";
 import { duracion } from "./Garantias";
-import { FueraDeSaldo, anteriorALaCuenta, useCuentaDe } from "./FueraDeSaldo";
+import { anteriorALaCuenta, useCuentaDe } from "./FueraDeSaldo";
 import { useApp } from "./Shell";
 import { Boton, IconoCat, Mensaje, cx } from "./ui";
 
@@ -32,6 +33,10 @@ function Espejo({ texto, partes }: { texto: string; partes: Interpretacion["part
 
 export function CapturaSheet({ abierto, onCerrar }: { abierto: boolean; onCerrar: () => void }) {
   const { aviso, refrescar } = useApp();
+  const { ultimo, recordar } = useMediosPreferidos();
+  const { data: medios } = useSWR<MedioPago[]>(abierto ? "/medios-pago" : null);
+  const guardandoRef = useRef(false);
+  const borrador = useRef<Movimiento | null>(null);
   const { data: frecuentes } = useSWR<Frecuente[]>(abierto ? "/captura/frecuentes" : null);
   const [texto, setTexto] = useState("");
   const [vista, setVista] = useState<(Interpretacion & { para: string }) | null>(null);
@@ -46,6 +51,12 @@ export function CapturaSheet({ abierto, onCerrar }: { abierto: boolean; onCerrar
   const [verCategorias, setVerCategorias] = useState(false);
   const [archivo, setArchivo] = useState<File | null>(null);
   const [guardando, setGuardando] = useState(false);
+  const [sinConexion, setSinConexion] = useState(false);
+  useEffect(() => {
+    const actualizar = () => setSinConexion(!navigator.onLine);
+    actualizar(); window.addEventListener("online", actualizar); window.addEventListener("offline", actualizar);
+    return () => { window.removeEventListener("online", actualizar); window.removeEventListener("offline", actualizar); };
+  }, []);
   const [error, setError] = useState<string | null>(null);
   const fotoRef = useRef<HTMLInputElement>(null);
   const areaRef = useRef<HTMLTextAreaElement>(null);
@@ -67,22 +78,24 @@ export function CapturaSheet({ abierto, onCerrar }: { abierto: boolean; onCerrar
       setVista(null);
       return;
     }
+    let cancelado = false;
     const para = texto;
     const t = window.setTimeout(async () => {
       try {
         const v = await api.post<Interpretacion>("/captura/previsualizar", { texto: para });
-        setVista({ ...v, para });
+        if (!cancelado) setVista({ ...v, para });
       } catch {
-        setVista(null);
+        if (!cancelado) setVista(null);
       }
     }, 220);
-    return () => window.clearTimeout(t);
+    return () => { cancelado = true; window.clearTimeout(t); };
   }, [texto]);
 
   const tipoVista = vista?.tipo === "ingreso" ? "ingreso" : "gasto";
   const tipoFinal = tipoElegido ?? tipoVista;
   const cambioTipo = !!vista && tipoFinal !== tipoVista;
-  const medioFinal = medio ?? vista?.medio_pago_id ?? null;
+  const ultimoValido = medios?.find(m => m.id === ultimo && !m.archivado && (!(vista?.cuotas && vista.cuotas > 1) || m.tipo === "credito"))?.id ?? null;
+  const medioFinal = medio ?? vista?.medio_pago_id ?? (tipoFinal === "gasto" ? ultimoValido : null);
   // Los ingresos van a una cuenta (no a un medio de pago); la del medio que entendió el texto sirve de punto de partida
   const cuentaTexto = cuentasTodas?.find((c) => c.id === vista?.cuenta_id && c.tipo !== "tarjeta_credito")?.id ?? null;
   const cuentaFinal = tipoFinal === "ingreso" ? (cuenta ?? cuentaTexto) : null;
@@ -94,12 +107,13 @@ export function CapturaSheet({ abierto, onCerrar }: { abierto: boolean; onCerrar
   const fueraFinal = fuera ?? sugerirFuera;
   const partes = vista && vista.para === texto ? vista.partes : [];
 
-  function reiniciar() {
+  function reiniciar(continuar = false) {
+    borrador.current = null;
     setTexto("");
     setVista(null);
     setMedio(null);
     setCategoria(null);
-    setFecha(null);
+    setFecha(continuar ? fechaFinal : null);
     setFuera(null);
     setTipoElegido(null);
     setCuenta(null);
@@ -108,18 +122,22 @@ export function CapturaSheet({ abierto, onCerrar }: { abierto: boolean; onCerrar
     setError(null);
   }
 
-  async function guardar() {
-    if (!texto.trim() || guardando) return;
+  async function guardar(continuar = false) {
+    if (!texto.trim() || guardandoRef.current) return;
     if (!navigator.onLine) {
-      encolar(texto, medioFinal);
+      encolar(texto, medioFinal, fechaFinal);
       aviso("Sin conexión: lo guardé y se envía cuando vuelva la red");
-      reiniciar();
-      onCerrar();
+      reiniciar(continuar);
+      if (continuar) window.setTimeout(() => areaRef.current?.focus(), 0);
+      else onCerrar();
       return;
     }
+    if (!vista || vista.para !== texto) { setError("Esperá un momento a que termine de leer el gasto."); return; }
+    guardandoRef.current = true;
     setGuardando(true);
     try {
-      let mov = await api.post<Movimiento>("/captura", { texto });
+      let mov = borrador.current ?? await api.post<Movimiento>("/captura", { texto });
+      borrador.current = mov;
       const cambios: Record<string, unknown> = {};
       if (tipoFinal !== mov.tipo && mov.tipo !== "transferencia" && !mov.deuda_id) {
         cambios.tipo = tipoFinal;
@@ -132,44 +150,39 @@ export function CapturaSheet({ abierto, onCerrar }: { abierto: boolean; onCerrar
           cambios.medio_pago_id = null;  // manda la cuenta (un ingreso no entra a una tarjeta por defecto)
           if (!cuentaFinal) cambios.cuenta_id = null;
         }
-      } else if (medio && medio !== mov.medio_pago_id) cambios.medio_pago_id = medio;
+      } else if (medioFinal && medioFinal !== mov.medio_pago_id) cambios.medio_pago_id = medioFinal;
       if (categoria && categoria !== mov.categoria_id) cambios.categoria_id = categoria;
       if (fecha && fecha !== mov.fecha) cambios.fecha = fecha;
       if (fueraFinal && mov.tipo !== "transferencia") cambios.fuera_de_saldo = true;
       if (Object.keys(cambios).length) mov = await api.patch<Movimiento>(`/movimientos/${mov.id}`, cambios);
       if (archivo) await api.subir(`/movimientos/${mov.id}/adjuntos/subir`, archivo, { rol: "ticket" });
+      borrador.current = mov;
       const id = mov.id;
       if (mov.medio_pago_id || mov.cuenta_id) {
         await api.post(`/movimientos/${id}/confirmar`);
         vibrar();
         let resto = "";
         if (mov.tipo === "gasto") {
-          const [p, topes] = await Promise.all([
-            api.get<Presupuesto>("/plan").catch(() => null),
-            mov.categoria_id ? api.get<Tope[]>("/topes").catch(() => []) : Promise.resolve([] as Tope[]),
-          ]);
+          const topes = mov.categoria_id ? await api.get<Tope[]>("/topes").catch(() => []) : [];
           const t = topes.find((x) => x.categoria_id === mov.categoria_id);
           // Si la categoría tiene tope y viene ajustada, eso es lo más útil de decir
           if (t && t.estado === "pasado") resto = ` · te pasaste del tope de ${t.categoria}`;
           else if (t && t.estado === "cerca") resto = ` · ${t.porcentaje}% del tope de ${t.categoria}, quedan ${monto(Math.round(Number(t.queda)))}`;
-          else if (p?.configurado) resto = Number(p.hoy) >= 0 ? ` · hoy te quedan ${monto(p.hoy)}` : ` · hoy te pasaste ${monto(-Number(p.hoy))}`;
         }
         aviso(`Guardado: ${mov.descripcion} ${monto(mov.monto, mov.moneda)}${resto}`, { deshacer: () => api.del(`/movimientos/${id}`) });
       } else {
         aviso(mov.tipo === "ingreso" ? "Quedó en la bandeja: falta a qué cuenta entró" : "Quedó en la bandeja: falta con qué pagaste", { deshacer: () => api.del(`/movimientos/${id}`) });
       }
+      if (mov.medio_pago_id && mov.tipo === "gasto") recordar(mov.medio_pago_id);
       refrescar();
-      reiniciar();
-      onCerrar();
+      reiniciar(continuar);
+      if (continuar) window.setTimeout(() => areaRef.current?.focus(), 0);
+      else onCerrar();
     } catch (e) {
       if (e instanceof ApiError) setError(e.message);
-      else {
-        encolar(texto, medioFinal);
-        aviso("No pude conectar: lo guardé y se envía después");
-        reiniciar();
-        onCerrar();
-      }
+      else setError("No pude completar el guardado. Reintentá con conexión; conservo el registro para evitar duplicarlo.");
     } finally {
+      guardandoRef.current = false;
       setGuardando(false);
     }
   }
@@ -190,6 +203,7 @@ export function CapturaSheet({ abierto, onCerrar }: { abierto: boolean; onCerrar
             <Espejo texto={texto} partes={partes} />
             <textarea
               ref={areaRef}
+              readOnly={guardando || !!borrador.current}
               rows={1}
               value={texto}
               onChange={(e) => setTexto(e.target.value.replace(/\n/g, ""))}
@@ -293,7 +307,7 @@ export function CapturaSheet({ abierto, onCerrar }: { abierto: boolean; onCerrar
           <div className="flex flex-col gap-2">
             <div className="flex items-baseline justify-between gap-3">
               <span className="text-[13px] font-bold">{ingreso ? "¿A qué cuenta entró?" : "Pagaste con"}</span>
-              <span className="text-xs text-faint">{(ingreso ? cuenta : medio) ? "elegido por vos" : ingreso ? (cuentaFinal ? "según lo que escribiste" : "elegí una") : (vista.motivo_medio ?? "elegí uno")}</span>
+              <span className="text-xs text-faint">{(ingreso ? cuenta : medio) ? "elegido por vos" : ingreso ? (cuentaFinal ? "según lo que escribiste" : "elegí una") : (vista.medio_pago_id ? (vista.motivo_medio ?? "según lo que escribiste") : ultimoValido ? "último que usaste" : "elegí uno")}</span>
             </div>
             {ingreso && !vista.deuda_tipo ? (
               <CuentaChips valor={cuentaFinal} onCambio={setCuenta} moneda={vista.moneda} />
@@ -310,9 +324,6 @@ export function CapturaSheet({ abierto, onCerrar }: { abierto: boolean; onCerrar
           </div>
         )}
 
-        {vista && !vista.deuda_tipo && (
-          <FueraDeSaldo activo={fueraFinal} onCambio={setFuera} cuenta={cuentaMov} ingreso={ingreso} sugerido={sugerirFuera} />
-        )}
 
         {error && <Mensaje>{error}</Mensaje>}
 
@@ -340,10 +351,11 @@ export function CapturaSheet({ abierto, onCerrar }: { abierto: boolean; onCerrar
           >
             {archivo ? <FileCheck2 size={22} /> : <Camera size={22} />}
           </button>
-          <Boton type="submit" variante="acento" disabled={!texto.trim() || guardando} className="min-h-14 flex-1 text-base font-extrabold">
+          <Boton type="submit" variante="acento" disabled={!texto.trim() || guardando || (!sinConexion && (!vista || vista.para !== texto))} className="min-h-14 flex-1 text-base font-extrabold">
             {guardando ? "Guardando…" : (ingreso && !vista?.deuda_tipo ? cuentaFinal : medioFinal) || !vista ? "Guardar" : "Guardar en la bandeja"}
           </Boton>
         </div>
+        <Boton type="button" variante="linea" disabled={!texto.trim() || guardando || (!sinConexion && (!vista || vista.para !== texto))} onClick={() => guardar(true)}>Guardar y agregar otro</Boton>
       </form>
     </Sheet>
   );

@@ -3,73 +3,32 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import useSWR from "swr";
-import { CalendarRange, CloudOff, CreditCard, HandCoins, Hash, Paperclip, Plus, Sparkles, TrendingDown } from "lucide-react";
+import { CalendarRange, CloudOff, CreditCard, HandCoins, Hash, Plus, Sparkles, TrendingDown } from "lucide-react";
 import { HallazgoFila } from "@/components/Hallazgos";
 import { BandejaItem } from "@/components/BandejaItem";
 import { CategoriasBarras, RitmoChart } from "@/components/Graficos";
 import { MovimientoFila } from "@/components/MovimientoFila";
-import { HoyCard } from "@/components/Plan";
 import { Anillo } from "@/components/Metas";
 import { BotonDiscreto, SelectorTema, useApp } from "@/components/Shell";
-import { RachaCard } from "@/components/Racha";
 import { Boton, Esqueleto, Lista, Seccion, Vacio } from "@/components/ui";
 import { api, type Etiquetas, type Tope } from "@/lib/api";
+import { GastosHoy } from "@/components/GastosHoy";
 import { TopesCard } from "@/components/Topes";
-import type { CalendarioPlan, Meta, Cuenta, Deuda, Hallazgo, Inicio, Movimiento, Presupuesto, Resumen, Tarjeta } from "@/lib/api";
+import type { Meta, Cuenta, Deuda, Hallazgo, Inicio, Movimiento, Resumen, Tarjeta } from "@/lib/api";
 import { cantidadEnCola } from "@/lib/cola";
 import { fechaCorta, MESES, monto, nombrePeriodo } from "@/lib/format";
-import { useContador } from "@/lib/hooks";
 
-function Disponible({ inicio }: { inicio: Inicio }) {
-  const ars = inicio.totales.find((t) => t.moneda === "ARS");
-  const usd = inicio.totales.find((t) => t.moneda === "USD");
-  const disponible = Number(ars?.disponible ?? 0);
-  const enCuentas = Number(ars?.en_cuentas ?? 0);
-  const deuda = Number(ars?.deuda_tarjetas ?? 0);
-  const futuras = Number(ars?.cuotas_futuras ?? 0);
-  const animado = useContador(disponible);
-  const pctLibre = enCuentas > 0 ? Math.max(0, Math.min(100, ((enCuentas - deuda) / enCuentas) * 100)) : 0;
-
+function RegistroMes({ resumen, deudas, abrir }: { resumen?: Resumen; deudas?: Deuda[]; abrir: () => void }) {
   return (
-    <section className="relative overflow-hidden rounded-[28px] bg-slab p-6 text-slab-ink shadow-soft lg:p-8" aria-label="Disponible real">
-      <svg className="pointer-events-none absolute -top-16 -right-16 h-64 w-64 opacity-[0.12]" viewBox="0 0 200 200" aria-hidden>
-        <circle cx="100" cy="100" r="70" fill="none" stroke="currentColor" strokeWidth="28" />
-      </svg>
-      <p className="text-sm font-semibold text-slab-muted">Disponible real</p>
-      <p className="display num mt-1 text-[clamp(44px,12vw,64px)] leading-[0.95] font-bold">
-        {monto(animado === disponible ? disponible : Math.round(animado))}
-      </p>
-      <p className="mt-2 max-w-[34ch] text-[13px] text-slab-muted">
-        Lo que tenés en cuentas menos lo que vence en tus tarjetas.
-      </p>
-      <div className="mt-6 flex h-2.5 gap-[3px] overflow-hidden rounded-full bg-white/10">
-        {(enCuentas > 0 || deuda > 0) && (
-          <>
-            <div className="suave rounded-full bg-[#8fb0ff]" style={{ width: `${pctLibre}%` }} />
-            <div className="suave rounded-full bg-[#ffab73]" style={{ width: `${100 - pctLibre}%` }} />
-          </>
-        )}
+    <section className="rounded-[28px] bg-slab p-6 text-slab-ink shadow-soft lg:p-8" aria-label="Gastos anotados del mes">
+      <p className="text-sm font-semibold text-slab-muted">Gastos anotados este mes · pesos</p>
+      <p className="display num mt-2 text-[clamp(38px,10vw,60px)] leading-none font-bold">{resumen ? monto(resumen.gastos) : "…"}</p>
+      <p className="mt-3 text-sm text-slab-muted">Anotá cada gasto a tu ritmo. No necesitás un saldo inicial ni hacer coincidir los números con el banco.</p>
+      <Boton variante="acento" className="mt-5" onClick={abrir}><Plus size={18} /> Nuevo gasto</Boton>
+      <div className="mt-5 border-t border-white/15 pt-4">
+        <Link href="/deudas" className="text-sm font-bold underline underline-offset-4">Ver mis deudas y cuotas</Link>
+        {deudas && <p className="mt-1 text-sm text-slab-muted">{deudas.filter(d => !d.cerrada).length} deudas abiertas. El pendiente baja cuando registrás un pago.</p>}
       </div>
-      <dl className="mt-3 grid grid-cols-2 gap-3 text-[13px]">
-        <div>
-          <dt className="flex items-center gap-1.5 text-slab-muted"><i className="h-2 w-2 rounded-full bg-[#8fb0ff]" />En cuentas</dt>
-          <dd className="num mt-0.5 text-base font-bold">{monto(enCuentas)}</dd>
-        </div>
-        <div>
-          <dt className="flex items-center gap-1.5 text-slab-muted"><i className="h-2 w-2 rounded-full bg-[#ffab73]" />A pagar en tarjetas</dt>
-          <dd className="num mt-0.5 text-base font-bold">{monto(deuda)}</dd>
-        </div>
-      </dl>
-      {futuras > 0 && (
-        <p className="mt-3 text-[13px] text-slab-muted">
-          Además, <b className="num text-slab-ink">{monto(futuras)}</b> en cuotas de los próximos resúmenes.
-        </p>
-      )}
-      {usd && Number(usd.disponible) !== 0 && (
-        <p className="mt-4 border-t border-white/10 pt-3 text-[13px] text-slab-muted">
-          Además tenés <b className="num text-slab-ink">{monto(usd.disponible, "USD")}</b>
-        </p>
-      )}
     </section>
   );
 }
@@ -81,7 +40,7 @@ function Avisos({ tarjetas, deudas }: { tarjetas: Tarjeta[]; deudas: Deuda[] }) 
   for (const d of deudas) {
     if (d.tipo === "prestamo" && d.proximo_vencimiento && d.proximo_vencimiento <= enDiezDias && d.cuota_sugerida) {
       items.push(
-        <Link key={d.id} href="/deudas" className="press flex items-center gap-3 px-4 py-3.5 hover:bg-surface-2">
+        <Link key={d.id} href={`/deudas?pagar=${d.id}`} className="press flex items-center gap-3 px-4 py-3.5 hover:bg-surface-2">
           <HandCoins size={20} className="shrink-0 text-warn" />
           <span className="text-sm"><b>{d.nombre}</b>: cuota de <b className="num">{monto(d.cuota_sugerida)}</b> el {fechaCorta(d.proximo_vencimiento)}</span>
         </Link>
@@ -155,9 +114,7 @@ export default function InicioPage() {
   const { data: tarjetas } = useSWR<Tarjeta[]>("/tarjetas");
   const { data: deudas } = useSWR<Deuda[]>("/deudas");
   const { data: hallazgos } = useSWR<Hallazgo[]>("/hallazgos");
-  const { data: plan } = useSWR<Presupuesto>("/plan");
   const { data: metas } = useSWR<Meta[]>("/metas");
-  const { data: calendario } = useSWR<CalendarioPlan>(plan?.configurado ? "/plan/calendario" : null);
   const { data: etiquetas, mutate: mutarEtiquetas } = useSWR<Etiquetas>("/etiquetas");
   const { data: topes } = useSWR<Tope[]>("/topes");
   const [enCola, setEnCola] = useState(0);
@@ -180,10 +137,10 @@ export default function InicioPage() {
   if (cuentas && cuentas.length === 0) {
     return (
       <div className="mt-6 flex max-w-lg flex-col gap-4">
-        <h1 className="display text-[40px] leading-[1] font-bold">Empecemos por dónde tenés la plata</h1>
-        <p className="text-muted">Tu banco, Mercado Pago, el efectivo y cada tarjeta. Con eso ya podés cargar gastos escribiéndolos como te salgan.</p>
+        <h1 className="display text-[40px] leading-[1] font-bold">¿Cómo pagás tus gastos?</h1>
+        <p className="text-muted">Agregá efectivo, débito o Mercado Pago. No hace falta indicar cuánto dinero tenés. Después escribí, por ejemplo, «coca cola 1200 efectivo».</p>
         <Link href="/cuentas" className="press inline-flex min-h-12 w-fit items-center justify-center rounded-2xl bg-ink px-5 font-bold text-ground">
-          Crear mis cuentas
+          Agregar una forma de pago
         </Link>
       </div>
     );
@@ -200,9 +157,9 @@ export default function InicioPage() {
 
       <div className="grid grid-cols-1 gap-7 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:items-start lg:gap-10">
         <div className="flex min-w-0 flex-col gap-7">
-          <HoyCard p={plan} cal={calendario} />
-          <RachaCard />
-          {inicio ? <Disponible inicio={inicio} /> : <Esqueleto className="h-[260px] rounded-[28px]" />}
+          <RegistroMes resumen={resumen} deudas={deudas} abrir={abrirCaptura} />
+          <GastosHoy />
+          <Link href="/cierre" className="press rounded-2xl bg-surface p-4 text-sm font-bold text-accent">Ver cierre mensual →</Link>
           {tarjetas && deudas && <Avisos tarjetas={tarjetas} deudas={deudas} />}
 
           {enCola > 0 && (
@@ -305,18 +262,6 @@ export default function InicioPage() {
               <span className="text-[13px] text-muted">Resumen de la semana pasada y repaso de 5 gastos</span>
             </span>
           </Link>
-
-          {inicio && inicio.sin_comprobante_mes > 0 && (
-            <Link
-              href="/movimientos?filtro=sin_comprobante"
-              className="press flex items-center gap-3 rounded-[22px] bg-warn-soft p-4 text-warn-ink"
-            >
-              <Paperclip size={20} className="shrink-0" />
-              <span className="text-sm font-semibold">
-                {inicio.sin_comprobante_mes} {inicio.sin_comprobante_mes === 1 ? "gasto de este mes no tiene" : "gastos de este mes no tienen"} comprobante. Revisalos.
-              </span>
-            </Link>
-          )}
 
           <Seccion titulo="Últimos movimientos" extra={<Link href="/movimientos" className="text-sm font-bold text-accent">Ver todos</Link>}>
             {ultimos ? (
