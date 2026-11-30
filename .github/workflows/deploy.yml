@@ -12,12 +12,24 @@ concurrency:
 jobs:
   tests:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: gyr
+          POSTGRES_PASSWORD: gyr
+          POSTGRES_DB: gyrfinanzas_auth_test
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U gyr" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://gyr:gyr@localhost:5432/gyrfinanzas_auth_test
+      GYR_AUTH_TEST_URL: postgresql+psycopg://gyr:gyr@localhost:5432/gyrfinanzas_auth_test
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
       - name: Tests de la API
         working-directory: apps/api
-        run: uv sync --frozen && uv run pytest -q
+        run: uv sync --frozen && uv run alembic upgrade head && uv run pytest -q
       - uses: actions/setup-node@v4
         with:
           node-version: 22
