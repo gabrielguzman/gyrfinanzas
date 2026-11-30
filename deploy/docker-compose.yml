@@ -102,6 +102,7 @@ services:
   # Backup diario de la base y los comprobantes en deploy/backups (se guardan BACKUP_DIAS días).
   backup:
     image: postgres:16-alpine
+    user: "${BACKUP_UID:-1000}:${BACKUP_GID:-1000}"
     environment:
       PGHOST: db
       PGUSER: ${BACKUP_DB_USER:-gyr}
